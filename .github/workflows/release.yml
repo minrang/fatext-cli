@@ -54,7 +54,7 @@ jobs:
             xu_host_target: linux-arm64
             pkg: tar
           - target: macos-arm64
-            os: macos-latest
+            os: macos-15
             xu_host_target: macos-arm64
             pkg: tar
           - target: macos-x64
