@@ -57,7 +57,7 @@ jobs:
         if: matrix.run_tests
         uses: actions/checkout@v4
         with:
-          repository: xulang-org/fatext
+          repository: xu-language/fatext
           path: fatext
           persist-credentials: false
           ref: ${{ github.base_ref == 'dev' && 'dev' || (github.ref_name == 'dev' && 'dev' || 'main') }}
@@ -67,9 +67,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/xu"
-          if ! curl -fsSL "https://github.com/xulang-org/xu/releases/download/${XU_VERSION}/xu-${XU_VERSION}-${{ matrix.target }}.tar.gz" -o "$RUNNER_TEMP/xu.tar.gz"; then
+          if ! curl -fsSL "https://github.com/xu-language/xu/releases/download/${XU_VERSION}/xu-${XU_VERSION}-${{ matrix.target }}.tar.gz" -o "$RUNNER_TEMP/xu.tar.gz"; then
             echo "Fallback to ${XU_FALLBACK_VERSION}"
-            curl -fsSL "https://github.com/xulang-org/xu/releases/download/${XU_FALLBACK_VERSION}/xu-${XU_FALLBACK_VERSION}-${{ matrix.target }}.tar.gz" -o "$RUNNER_TEMP/xu.tar.gz"
+            curl -fsSL "https://github.com/xu-language/xu/releases/download/${XU_FALLBACK_VERSION}/xu-${XU_FALLBACK_VERSION}-${{ matrix.target }}.tar.gz" -o "$RUNNER_TEMP/xu.tar.gz"
           fi
           tar -xzf "$RUNNER_TEMP/xu.tar.gz" -C "$RUNNER_TEMP/xu"
           XU_BIN="$(find "$RUNNER_TEMP/xu" -type f -name xu | head -n 1)"
@@ -84,9 +84,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\xu" | Out-Null
           try {
-            Invoke-WebRequest -Uri "https://github.com/xulang-org/xu/releases/download/${env:XU_VERSION}/xu-${env:XU_VERSION}-${{ matrix.target }}.zip" -OutFile "$env:RUNNER_TEMP\xu.zip"
+            Invoke-WebRequest -Uri "https://github.com/xu-language/xu/releases/download/${env:XU_VERSION}/xu-${env:XU_VERSION}-${{ matrix.target }}.zip" -OutFile "$env:RUNNER_TEMP\xu.zip"
           } catch {
-            Invoke-WebRequest -Uri "https://github.com/xulang-org/xu/releases/download/${env:XU_FALLBACK_VERSION}/xu-${env:XU_FALLBACK_VERSION}-${{ matrix.target }}.zip" -OutFile "$env:RUNNER_TEMP\xu.zip"
+            Invoke-WebRequest -Uri "https://github.com/xu-language/xu/releases/download/${env:XU_FALLBACK_VERSION}/xu-${env:XU_FALLBACK_VERSION}-${{ matrix.target }}.zip" -OutFile "$env:RUNNER_TEMP\xu.zip"
           }
           Expand-Archive -Path "$env:RUNNER_TEMP\xu.zip" -DestinationPath "$env:RUNNER_TEMP\xu" -Force
           $xuBin = (Get-ChildItem -Path "$env:RUNNER_TEMP\xu" -Filter "xu.exe" -Recurse | Select-Object -First 1).FullName
@@ -149,7 +149,7 @@ jobs:
       - name: Checkout fatext specs & static registry
         uses: actions/checkout@v4
         with:
-          repository: xulang-org/fatext
+          repository: xu-language/fatext
           path: fatext
           persist-credentials: false
           ref: ${{ github.base_ref == 'dev' && 'dev' || (github.ref_name == 'dev' && 'dev' || 'main') }}
@@ -158,8 +158,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/xu"
-          if ! curl -fsSL "https://github.com/xulang-org/xu/releases/download/${XU_VERSION}/xu-${XU_VERSION}-linux-x64.tar.gz" -o "$RUNNER_TEMP/xu.tar.gz"; then
-            curl -fsSL "https://github.com/xulang-org/xu/releases/download/${XU_FALLBACK_VERSION}/xu-${XU_FALLBACK_VERSION}-linux-x64.tar.gz" -o "$RUNNER_TEMP/xu.tar.gz"
+          if ! curl -fsSL "https://github.com/xu-language/xu/releases/download/${XU_VERSION}/xu-${XU_VERSION}-linux-x64.tar.gz" -o "$RUNNER_TEMP/xu.tar.gz"; then
+            curl -fsSL "https://github.com/xu-language/xu/releases/download/${XU_FALLBACK_VERSION}/xu-${XU_FALLBACK_VERSION}-linux-x64.tar.gz" -o "$RUNNER_TEMP/xu.tar.gz"
           fi
           tar -xzf "$RUNNER_TEMP/xu.tar.gz" -C "$RUNNER_TEMP/xu"
           XU_BIN="$(find "$RUNNER_TEMP/xu" -type f -name xu | head -n 1)"
