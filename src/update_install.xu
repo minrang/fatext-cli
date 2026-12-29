@@ -1,0 +1,630 @@
+@main
+
+#archive/tar
+#archive/zip
+#compress/gzip
+#crypto/sha256
+#encoding/json
+#errors
+#net/http
+#os
+#os/exec
+#path/filepath
+#strconv
+#strings
+#time
+
+const FATEXT_GITHUB_REPO = "xu-language/fatext-cli"
+const FATEXT_UPD_MAX_BYTES = 134217728
+const FATEXT_UPD_MAX_ENTRIES = 256
+
+fn upd_target_triple() string {
+    $os_s := "linux"
+    if const @target_os == "macos" { os_s = "macos" }
+    else if const @target_os == "windows" { os_s = "windows" }
+    $arch_s := "x64"
+    if const @target_arch == "arm64" { arch_s = "arm64" }
+    else if const @target_arch == "x64" { arch_s = "x64" }
+    else if const @target_arch == "riscv64" { arch_s = "riscv64" }
+    else if const @target_arch == "loong64" { arch_s = "loongarch64" }
+    << os_s + "-" + arch_s
+}
+
+fn upd_is_loopback(u &string) bool {
+    low := strings.to_lower(u)
+    ht := sch_http()
+    << strings.has_prefix(&low, ht + "127.0.0.1:") ||
+       strings.has_prefix(&low, ht + "127.0.0.1/") ||
+       strings.has_prefix(&low, ht + "localhost:") ||
+       strings.has_prefix(&low, ht + "localhost/") ||
+       strings.has_prefix(&low, ht + "[::1]:") ||
+       strings.has_prefix(&low, ht + "[::1]/")
+}
+
+fn upd_validate_url(raw &string, allow_insecure bool, out_err $&string) bool {
+    t := strings.trim_space(raw)
+    low := strings.to_lower(&t)
+    hs := sch_https()
+    ht := sch_http()
+    if strings.has_prefix(&low, hs + "") {
+        *out_err = ""
+        << true
+    }
+    if strings.has_prefix(&low, ht + "") && (allow_insecure || upd_is_loopback(&low)) {
+        *out_err = ""
+        << true
+    }
+    *out_err = "insecure or unsupported update URL refused (use https:// or --allow-insecure-http): " + *raw
+    << false
+}
+
+fn upd_strip_v(raw &string) string {
+    $s := strings.trim_space(raw)
+    if strings.has_prefix(&s, "v") || strings.has_prefix(&s, "V") { s = s[1:s.len] }
+    << s
+}
+
+fn upd_parse_uint(s &string) int {
+    t := strings.trim_space(s)
+    if t.len == 0 { << -1 }
+    $n := 0
+    for i in 0:t.len {
+        b := t[i] & 255
+        if b < 48 || b > 57 { << -1 }
+        n = n * 10 + (b - 48)
+    }
+    << n
+}
+
+fn upd_compare_semver(a_raw &string, b_raw &string) int {
+    a := upd_strip_v(a_raw)
+    b := upd_strip_v(b_raw)
+    ap := strings.split(&a, ".")
+    bp := strings.split(&b, ".")
+    if ap.len < 2 || bp.len < 2 {
+        if a == b { << 0 }
+        if strings.compare(&a, &b) < 0 { << -1 }
+        << 1
+    }
+    for i in 0:3 {
+        $av := 0
+        $bv := 0
+        if i < ap.len { av = upd_parse_uint(&ap[i]) }
+        if i < bp.len { bv = upd_parse_uint(&bp[i]) }
+        if av < bv { << -1 }
+        if av > bv { << 1 }
+    }
+    << 0
+}
+
+fn upd_join_path(dir &string, name &string) string {
+    if dir.len == 0 { << *name + "" }
+    if name.len == 0 { << *dir + "" }
+    $d := *dir + ""
+    while d.len > 1 && (((d[d.len - 1] & 255) == 47) || ((d[d.len - 1] & 255) == 92)) {
+        d = d[0:(d.len - 1)]
+    }
+    $n := *name + ""
+    while n.len > 0 && (((n[0] & 255) == 47) || ((n[0] & 255) == 92)) {
+        n = n[1:n.len]
+    }
+    if const @target_os == "windows" { << d + "\\" + n }
+    << d + "/" + n
+}
+
+fn upd_try_remove(p &string) {
+    _ := os.remove(*p + "") >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+fn upd_try_remove_all(p &string) {
+    _ := os.remove_all(*p + "") >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+fn upd_try_chmod(p &string, mode int) {
+    if const @target_os == "windows" {
+        _ := p
+        _ := mode
+        <<
+    }
+    _ := os.chmod(*p + "", mode) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+fn upd_try_abs(p &string) string {
+    << filepath.abs(p) >>> (e) {
+        _ := e.msg()
+        << *p + ""
+    }
+}
+
+fn upd_try_file_size(p &string) int {
+    st := os.stat_ex(*p + "") >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+    if st.is_dir { << 0 }
+    << st.size
+}
+
+fn upd_try_write_file(p &string, data &string, out_err $&string) bool {
+    _ := os.write(*p + "", *data + "") >>> (e) {
+        *out_err = e.msg()
+        << false
+    }
+    *out_err = ""
+    << true
+}
+
+fn upd_try_read_file(p &string, out_err $&string) string {
+    << os.read(*p + "") >>> (e) {
+        *out_err = e.msg()
+        << ""
+    }
+}
+
+fn upd_try_rename(old_p &string, new_p &string, out_err $&string) bool {
+    _ := os.rename(*old_p + "", *new_p + "") >>> (e) {
+        *out_err = e.msg()
+        << false
+    }
+    *out_err = ""
+    << true
+}
+
+fn upd_try_mkdir_all(dir &string, out_err $&string) bool {
+    _ := os.mkdir_all(*dir + "") >>> (e) {
+        *out_err = e.msg()
+        << false
+    }
+    *out_err = ""
+    << true
+}
+
+fn upd_try_readlink(p &string) string {
+    << os.readlink(*p + "") >>> (e) {
+        _ := e.msg()
+        << ""
+    }
+}
+
+fn upd_follow_symlinks(raw_path &string) string {
+    $res := *raw_path + ""
+    if const @target_os == "windows" { << res }
+    for _ in 0:16 {
+        lk := upd_try_readlink(&res)
+        if lk.len == 0 { <- }
+        if strings.has_prefix(&lk, "/") { res = upd_try_abs(&lk) }
+        else {
+            par := filepath.dir(&res)
+            jn := upd_join_path(&par, &lk)
+            res = upd_try_abs(&jn)
+        }
+    }
+    << res
+}
+
+fn upd_resolve_exe(install_dir_override &string) string {
+    $bin := "fatext"
+    if const @target_os == "windows" { bin = "fatext.exe" }
+    ov := strings.trim_space(install_dir_override)
+    if ov.len > 0 {
+        abs_ov := upd_try_abs(&ov)
+        << upd_join_path(&abs_ov, &bin)
+    }
+    if const @target_os == "linux" {
+        pe := os.readlink("/proc/self/exe") >>> (e) {
+            _ := e.msg()
+            << ""
+        }
+        if pe.len > 0 { << pe }
+    }
+    args := os.args()
+    if args.len > 0 && args[0].len > 0 {
+        a0 := args[0] + ""
+        $res := ""
+        if strings.index_of(&a0, "/") >= 0 || strings.index_of(&a0, "\\") >= 0 {
+            res = upd_try_abs(&a0)
+        } else {
+            f := exec.look_path(a0 + "") >>> (e) {
+                _ := e.msg()
+                << ""
+            }
+            if f.len > 0 { res = upd_try_abs(&f) }
+            else { res = upd_try_abs(&a0) }
+        }
+        if res.len > 0 {
+            << upd_follow_symlinks(&res)
+        }
+    }
+    << ""
+}
+
+fn upd_u16_le(s &string, off int) int {
+    << ((*s)[off] & 255) | (((*s)[off + 1] & 255) << 8)
+}
+
+fn upd_u32_le(s &string, off int) int {
+    << ((*s)[off] & 255) | (((*s)[off + 1] & 255) << 8) | (((*s)[off + 2] & 255) << 16) | (((*s)[off + 3] & 255) << 24)
+}
+
+fn upd_verify_magic(data &string, target &string, out_err $&string) bool {
+    if data.len < 64 {
+        *out_err = "binary too small"
+        << false
+    }
+    if strings.has_prefix(target, "macos-") {
+        if upd_u32_le(data, 0) != 0xfeedfacf {
+            *out_err = "expected 64-bit Mach-O binary"
+            << false
+        }
+        $cpu := 0x0100000c
+        if *target == "macos-x64" { cpu = 0x01000007 }
+        if upd_u32_le(data, 4) != cpu {
+            *out_err = "Mach-O arch mismatch"
+            << false
+        }
+        *out_err = ""
+        << true
+    }
+    if strings.has_prefix(target, "linux-") {
+        if ((*data)[0] & 255) != 0x7f || ((*data)[1] & 255) != 69 || ((*data)[2] & 255) != 76 || ((*data)[3] & 255) != 70 {
+            *out_err = "expected ELF binary"
+            << false
+        }
+        $em := 62
+        if *target == "linux-arm64" { em = 183 }
+        if upd_u16_le(data, 18) != em {
+            *out_err = "ELF arch mismatch"
+            << false
+        }
+        *out_err = ""
+        << true
+    }
+    if strings.has_prefix(target, "windows-") {
+        if ((*data)[0] & 255) != 77 || ((*data)[1] & 255) != 90 {
+            *out_err = "expected PE binary"
+            << false
+        }
+        po := upd_u32_le(data, 0x3c)
+        if po < 0 || po + 24 > data.len {
+            *out_err = "invalid PE offset"
+            << false
+        }
+        $pm := 0x8664
+        if *target == "windows-arm64" { pm = 0xaa64 }
+        if upd_u16_le(data, po + 4) != pm {
+            *out_err = "PE arch mismatch"
+            << false
+        }
+        *out_err = ""
+        << true
+    }
+    *out_err = "unsupported target: " + *target
+    << false
+}
+
+fn upd_sanitize_rel(raw &string, out_err $&string) string {
+    $p := strings.replace_all(raw, "\\", "/")
+    p = strings.trim_space(&p)
+    while strings.has_prefix(&p, "./") { p = p[2:p.len] }
+    p = strings.trim_left(&p, "/")
+    if p.len == 0 || p == "." {
+        *out_err = ""
+        << ""
+    }
+    if strings.index_of(&p, ":") >= 0 {
+        *out_err = "rejected colon/drive path in archive"
+        << ""
+    }
+    parts := strings.split(&p, "/")
+    $clean := []string{}
+    for i in 0:parts.len {
+        seg := parts[i] + ""
+        if seg.len == 0 || seg == "." { -> }
+        if seg == ".." {
+            *out_err = "rejected path traversal in archive"
+            << ""
+        }
+        clean.push(seg)
+    }
+    *out_err = ""
+    << strings.join(clean, "/")
+}
+
+fn upd_extract_throwing(arch_bytes &string, is_zip bool, dest_dir &string) int {
+    os.mkdir_all(*dest_dir + "") >>>
+    $n := 0
+    if is_zip {
+        $zr := zip.new_reader(arch_bytes)
+        while true {
+            f := zr.next() >>> (e) {
+                msg := e.msg()
+                if msg == "EOF" || strings.contains(&msg, "EOF") { <- }
+                >> e
+            }
+            if f.name.len == 0 { <- }
+            if n >= FATEXT_UPD_MAX_ENTRIES { >> errors.new("archive entry limit exceeded") }
+            $pe := ""
+            rel := upd_sanitize_rel(&f.name, $&pe)
+            if pe.len > 0 { >> errors.new(pe) }
+            if rel.len == 0 { -> }
+            dst := upd_join_path(dest_dir, &rel)
+            if f.is_dir() {
+                os.mkdir_all(dst) >>>
+            } else {
+                pdir := filepath.dir(&dst)
+                os.mkdir_all(pdir) >>>
+                _ := os.write(dst + "", f.body) >>>
+            }
+            n += 1
+        }
+        << n
+    }
+    td := gzip.decompress_limit(arch_bytes, FATEXT_UPD_MAX_BYTES * 2) >>>
+    $tr := tar.new_reader(&td)
+    while true {
+        f := tr.next() >>> (e) {
+            msg := e.msg()
+            if msg == "EOF" || strings.contains(&msg, "EOF") { <- }
+            >> e
+        }
+        if f.name.len == 0 { <- }
+        if n >= FATEXT_UPD_MAX_ENTRIES { >> errors.new("archive entry limit exceeded") }
+        if f.typeflag == tar.TYPE_SYMLINK || f.typeflag == tar.TYPE_LINK ||
+           f.typeflag == tar.TYPE_CHAR || f.typeflag == tar.TYPE_BLOCK || f.typeflag == tar.TYPE_FIFO {
+            >> errors.new("unsafe link/device entry in archive")
+        }
+        $pe := ""
+        rel := upd_sanitize_rel(&f.name, $&pe)
+        if pe.len > 0 { >> errors.new(pe) }
+        if rel.len == 0 { -> }
+        dst := upd_join_path(dest_dir, &rel)
+        if f.typeflag == tar.TYPE_DIR {
+            os.mkdir_all(dst) >>>
+        } else {
+            pdir := filepath.dir(&dst)
+            os.mkdir_all(pdir) >>>
+            _ := os.write(dst + "", f.body) >>>
+            $m := f.mode & 0x1ff
+            if m == 0 { m = 420 }
+            upd_try_chmod(&dst, m)
+        }
+        n += 1
+    }
+    << n
+}
+
+fn upd_nonce() string {
+    ns := time.instant().nanoseconds() & 0xfffffff
+    << strconv.itoa(os.getpid()) + "." + strconv.itoa(int(ns))
+}
+
+fn upd_atomic_replace(dst &string, data &string, bak_out $&string, out_err $&string) bool {
+    ddir := filepath.dir(dst)
+    if !upd_try_mkdir_all(&ddir, out_err) { << false }
+    prev := *dst + ".prev"
+    tmp := *dst + ".new." + upd_nonce()
+    if !upd_try_write_file(&tmp, data, out_err) { << false }
+    upd_try_chmod(&tmp, 493)
+    if upd_try_file_size(dst) > 0 {
+        upd_try_remove(&prev)
+        if const @target_os == "windows" {
+            if !upd_try_rename(dst, &prev, out_err) {
+                upd_try_remove(&tmp)
+                << false
+            }
+            if !upd_try_rename(&tmp, dst, out_err) {
+                $ign := ""
+                _ := upd_try_rename(&prev, dst, $&ign)
+                upd_try_remove(&tmp)
+                << false
+            }
+        } else {
+            $re := ""
+            old_b := upd_try_read_file(dst, $&re)
+            if re.len == 0 {
+                $we := ""
+                _ := upd_try_write_file(&prev, &old_b, $&we)
+                upd_try_chmod(&prev, 493)
+            }
+            if !upd_try_rename(&tmp, dst, out_err) {
+                upd_try_remove(&tmp)
+                << false
+            }
+        }
+        *bak_out = prev
+    } else {
+        if !upd_try_rename(&tmp, dst, out_err) {
+            upd_try_remove(&tmp)
+            << false
+        }
+        *bak_out = ""
+    }
+    *out_err = ""
+    << true
+}
+
+fn upd_http_get(raw_url &string, timeout_sec int, allow_insecure bool, out_err $&string) http.Response {
+    if !upd_validate_url(raw_url, allow_insecure, out_err) { << http.new_response() }
+    $c := http.new_client()
+    $ts := timeout_sec
+    if ts <= 0 { ts = 30 }
+    c.set_timeout(ts * 1000000000)
+    c.set_disable_compression(true)
+    hdr := "User-Agent: fatext/" + CLI_VERSION + "\r\n"
+    empty := ""
+    << c.do_extra("GET", *raw_url + "", hdr, &empty) >>> (e) {
+        *out_err = e.msg()
+        << http.new_response()
+    }
+}
+
+fn upd_discover_tag(api_url &string, timeout_sec int, allow_insecure bool) string {
+    $err := ""
+    r := upd_http_get(api_url, timeout_sec, allow_insecure, $&err)
+    if err.len > 0 || r.status_code() != 200 { << "" }
+    body := r.body()
+    doc := json.parse(&body)
+    if !doc.ok() || !doc.is_dict(doc.root()) { << "" }
+    << json_str_or(&doc, doc.get(doc.root(), "tag_name"), "")
+}
+
+pub fn updater_do_rollback(install_dir_override &string, out_err $&string) string {
+    exe := upd_resolve_exe(install_dir_override)
+    if exe.len == 0 {
+        *out_err = "unable to determine fatext executable path"
+        << ""
+    }
+    prev := exe + ".prev"
+    if upd_try_file_size(&prev) <= 0 {
+        *out_err = "no rollback backup found at " + prev
+        << ""
+    }
+    old_b := upd_try_read_file(&prev, out_err)
+    if out_err.len > 0 { << "" }
+    tgt := upd_target_triple()
+    if !upd_verify_magic(&old_b, &tgt, out_err) { << "" }
+    $ign := ""
+    if !upd_atomic_replace(&exe, &old_b, $&ign, out_err) { << "" }
+    *out_err = ""
+    << exe
+}
+
+// Fail-closed signed update installation. Production callers MUST pass OFFICIAL_ED25519_PUB_B64.
+pub fn updater_apply_signed(
+    req_ver &string,
+    url_override &string,
+    install_dir_override &string,
+    force bool,
+    allow_insecure bool,
+    timeout_sec int,
+    out_from $&string,
+    out_to $&string,
+    out_path $&string,
+    out_bak $&string,
+    out_sha $&string,
+    out_err $&string
+) int {
+    exe := upd_resolve_exe(install_dir_override)
+    if exe.len == 0 {
+        *out_err = "unable to determine fatext executable path"
+        << EXIT_ERROR
+    }
+    tgt := upd_target_triple()
+    $mirror := strings.trim_right(&strings.trim_space(url_override), "/")
+    if mirror.len == 0 {
+        em := os.getenv("FATEXT_UPDATE_MIRROR")
+        mirror = strings.trim_right(&strings.trim_space(&em), "/")
+    }
+    hs := sch_https()
+    $api_base := hs + "api.github.com/repos/" + FATEXT_GITHUB_REPO + "/releases"
+    $web_base := hs + "github.com/" + FATEXT_GITHUB_REPO + "/releases"
+    if mirror.len > 0 {
+        if !upd_validate_url(&mirror, allow_insecure, out_err) { << EXIT_USAGE }
+        api_base = mirror + ""
+        web_base = mirror + ""
+    }
+    $tag := strings.trim_space(req_ver)
+    if tag.len > 0 && !strings.has_prefix(&tag, "v") && !strings.has_prefix(&tag, "V") {
+        tag = "v" + tag
+    }
+    if tag.len == 0 {
+        api_url := api_base + "/latest"
+        tag = upd_discover_tag(&api_url, timeout_sec, allow_insecure)
+    }
+    if tag.len == 0 {
+        *out_err = "unable to determine latest release tag (pass --version vX.Y.Z)"
+        << EXIT_NETWORK
+    }
+    ver := upd_strip_v(&tag)
+    tag = "v" + ver
+    if upd_compare_semver(&CLI_VERSION, &ver) >= 0 && !force {
+        *out_err = "already up to date (current=" + CLI_VERSION + ", latest=" + ver + ")"
+        << EXIT_OK
+    }
+
+    dl_base := web_base + "/download/" + tag
+    sums_url := dl_base + "/SHA256SUMS"
+    sig_url := sums_url + ".sig"
+    r_sums := upd_http_get(&sums_url, timeout_sec, allow_insecure, out_err)
+    if out_err.len > 0 || r_sums.status_code() != 200 {
+        if out_err.len == 0 { *out_err = "failed to fetch " + sums_url + " (HTTP " + strconv.itoa(r_sums.status_code()) + ")" }
+        << EXIT_NETWORK
+    }
+    r_sig := upd_http_get(&sig_url, timeout_sec, allow_insecure, out_err)
+    if out_err.len > 0 || r_sig.status_code() != 200 {
+        if out_err.len == 0 { *out_err = "required Ed25519 signature missing at " + sig_url }
+        << EXIT_CRYPTO
+    }
+    sums_raw := r_sums.body()
+    sig_raw := r_sig.body()
+    // Fail-closed: always verify SHA256SUMS.sig against hardcoded cold-key OFFICIAL_ED25519_PUB_B64
+    if !verify_release_sums_blob(&sums_raw, sig_raw + "") {
+        *out_err = "SHA256SUMS.sig cold-key Ed25519 verification failed (fail-closed)"
+        << EXIT_CRYPTO
+    }
+
+    $ext := ".tar.gz"
+    if strings.has_prefix(&tgt, "windows-") { ext = ".zip" }
+    arch_name := "fatext-" + tag + "-" + tgt + ext
+    exp_sha := find_sha256_in_sums(&sums_raw, arch_name + "")
+    if exp_sha.len != 64 {
+        *out_err = "artifact not listed in signed SHA256SUMS: " + arch_name
+        << EXIT_NOT_FOUND
+    }
+
+    arch_url := dl_base + "/" + arch_name
+    r_arch := upd_http_get(&arch_url, 120, allow_insecure, out_err)
+    if out_err.len > 0 || r_arch.status_code() != 200 {
+        if out_err.len == 0 { *out_err = "failed downloading " + arch_url }
+        << EXIT_NETWORK
+    }
+    arch_bytes := r_arch.body()
+    if arch_bytes.len == 0 || arch_bytes.len > FATEXT_UPD_MAX_BYTES {
+        *out_err = "invalid archive size"
+        << EXIT_ERROR
+    }
+    actual_sha := strings.to_lower(&sha256.sum256(arch_bytes + ""))
+    if actual_sha != exp_sha {
+        *out_err = "archive SHA-256 mismatch against signed SHA256SUMS"
+        << EXIT_CRYPTO
+    }
+
+    stage := "/tmp/fatext_upd_stage." + upd_nonce()
+    upd_try_remove_all(&stage)
+    is_zip := strings.has_suffix(&arch_name, ".zip")
+    _ := upd_extract_throwing(&arch_bytes, is_zip, &stage) >>> (e) {
+        upd_try_remove_all(&stage)
+        *out_err = e.msg()
+        << EXIT_ERROR
+    }
+    $bin_name := "fatext"
+    if strings.has_prefix(&tgt, "windows-") { bin_name = "fatext.exe" }
+    staged_bin := upd_join_path(&stage, &bin_name)
+    bin_bytes := upd_try_read_file(&staged_bin, out_err)
+    if out_err.len > 0 || !upd_verify_magic(&bin_bytes, &tgt, out_err) {
+        upd_try_remove_all(&stage)
+        << EXIT_ERROR
+    }
+    $bak := ""
+    if !upd_atomic_replace(&exe, &bin_bytes, $&bak, out_err) {
+        upd_try_remove_all(&stage)
+        << EXIT_ERROR
+    }
+    upd_try_remove_all(&stage)
+    *out_from = CLI_VERSION + ""
+    *out_to = ver
+    *out_path = exe
+    *out_bak = bak
+    *out_sha = actual_sha
+    *out_err = ""
+    << EXIT_OK
+}

@@ -43,7 +43,8 @@ fn print_main_help() {
     println("  ring                    Standalone ristretto255 SAG / Scoped bLSAG ring sign & verify")
     println("  ctl                     Isomorphic worker spawn, HITL approvals & fleet ring (spawn|kill|list|verify-voucher|verify-delegation|approvals|hitl|fleet-sign|fleet-verify|2fa)")
     println("  doctor                  Audit local seed permissions, microlog chain & relay registry")
-    println("  update                  Verify cold-key Ed25519 SHA256SUMS & static site metadata")
+    println("  update                  Verify cold-key Ed25519 SHA256SUMS, install (--apply), or --rollback")
+    println("  self-update             Alias for 'update --apply' (fail-closed Ed25519 + SHA-256)")
     println("  mcp                     Run stdio JSON-RPC 2.0 MCP server")
     println("  version                 Print CLI and protocol version")
 }
@@ -294,6 +295,7 @@ fn dispatch_cli(raw_args []string) int {
     if cmd == "ctl" { << cmd_ctl(&opts, cmd_args) }
     if cmd == "doctor" { << cmd_doctor(&opts, cmd_args) }
     if cmd == "update" { << cmd_update(&opts, cmd_args) }
+    if cmd == "self-update" || cmd == "selfupdate" { << cmd_update_mode(&opts, cmd_args, true) }
     if cmd == "mcp" { << cmd_mcp(&opts, cmd_args) }
 
     << emit_err(&opts, "ERR_USAGE", 0, "unknown command: " + cmd, 0, EXIT_USAGE)

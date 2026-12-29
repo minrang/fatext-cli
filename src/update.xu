@@ -66,16 +66,32 @@ fn find_sha256_in_sums(sums_raw &string, target_name string) string {
     << ""
 }
 
-pub fn cmd_update(opts &CliOpts, args []string) int {
+pub fn cmd_update_mode(opts &CliOpts, args []string, default_apply bool) int {
     $fs := flag.new_set("update")
     fs.define_bool("check", false, "Fetch and verify static site discovery metadata")
+    fs.define_bool("apply", false, "Download, Ed25519-verify, and atomically install release")
+    fs.define_bool("rollback", false, "Restore previous fatext binary from .prev backup")
+    fs.define_bool("force", false, "Reinstall same version or allow downgrade")
+    fs.define_bool("allow-insecure-http", false, "Allow non-loopback http:// mirror URLs")
+    fs.define_string("version", "", "Target release version (e.g. v2.4.0)")
+    fs.define_string("url", "", "Release mirror base URL override")
+    fs.define_string("mirror", "", "Alias for --url")
+    fs.define_string("install-dir", "", "Target directory containing fatext binary")
     fs.define_string("verify-sums", "", "Path or URL to SHA256SUMS (expects companion .sig)")
     fs.define_string("sig", "", "Optional explicit path or URL to SHA256SUMS.sig")
     fs.define_string("bin", "", "Optional local binary file to verify against signed SHA256SUMS")
     fs.define_string("artifact-name", "", "Optional artifact filename inside SHA256SUMS")
     fs.define_string("site", "", "Static release site base URL or directory override")
-    rc := parse_flags(opts, $&fs, args, false, "usage: fatext update [--check] [--verify-sums <SHA256SUMS>] [--bin <file>]")
+    rc := parse_flags(opts, $&fs, args, false, "usage: fatext update|self-update [--check] [--apply] [--rollback] [--version vX.Y.Z] [--mirror URL] [--install-dir DIR] [--verify-sums <SHA256SUMS>] [--bin <file>]")
     check_fl := fs.get_bool("check")
+    apply_fl := fs.get_bool("apply")
+    rollback_fl := fs.get_bool("rollback")
+    force_fl := fs.get_bool("force")
+    allow_http_fl := fs.get_bool("allow-insecure-http")
+    ver_fl := fs.get_string("version")
+    url_fl := fs.get_string("url")
+    mir_fl := fs.get_string("mirror")
+    inst_fl := fs.get_string("install-dir")
     sums_fl := fs.get_string("verify-sums")
     sig_fl := fs.get_string("sig")
     bin_fl := fs.get_string("bin")
@@ -83,6 +99,16 @@ pub fn cmd_update(opts &CliOpts, args []string) int {
     site_fl := fs.get_string("site")
     if rc == FLAG_HELP { << EXIT_OK }
     if rc != FLAG_OK { << EXIT_USAGE }
+
+    if rollback_fl {
+        $rerr := ""
+        restored := updater_do_rollback(&inst_fl, $&rerr)
+        if rerr.len > 0 {
+            << emit_err(opts, "ERR_IO", 0, rerr, 0, EXIT_ERROR)
+        }
+        println("{\"ok\":true,\"restored_path\":" + json.quote(&restored) + ",\"rolled_back\":true}")
+        << EXIT_OK
+    }
 
     $site := strings.trim_space(&site_fl)
     if site.len == 0 { site = default_static_site_url() }
@@ -123,11 +149,37 @@ pub fn cmd_update(opts &CliOpts, args []string) int {
             if actual_h != exp_h {
                 << emit_err(opts, "ERR_CHECKSUM_MISMATCH", 0, "binary SHA-256 mismatch against signed SHA256SUMS", 0, EXIT_CRYPTO)
             }
-            println("{\"artifact\":" + json.quote(&aname) + ",\"ed25519_verified\":true,\"ok\":true,\"release_key_fp\":" + json.quote(&OFFICIAL_RELEASE_KEY_FP) + ",\"sha256\":" + json.quote(&actual_h) + "}")
+            println("{\"artifact\":" + json.quote(&aname) + ",\"ed25519_verified\":true,\"ok\":true,\"release_key_fp\":" + json.quote(&OFFICIAL_RELEASE_KEY_FP) + ",\"sha256\":" + json.quote(&actual_h) + ",\"signature_verified\":true}")
             << EXIT_OK
         }
 
-        println("{\"ed25519_verified\":true,\"ok\":true,\"release_key_fp\":" + json.quote(&OFFICIAL_RELEASE_KEY_FP) + ",\"sums\":" + json.quote(&sums_target) + "}")
+        println("{\"ed25519_verified\":true,\"ok\":true,\"release_key_fp\":" + json.quote(&OFFICIAL_RELEASE_KEY_FP) + ",\"signature_verified\":true,\"sums\":" + json.quote(&sums_target) + "}")
+        << EXIT_OK
+    }
+
+    if (apply_fl || default_apply) && !check_fl {
+        $mirror := strings.trim_space(&url_fl)
+        if mirror.len == 0 { mirror = strings.trim_space(&mir_fl) }
+        $fv := ""
+        $tv := ""
+        $ip := ""
+        $bp := ""
+        $sh := ""
+        $ae := ""
+        arc := updater_apply_signed(&ver_fl, &mirror, &inst_fl, force_fl, allow_http_fl, opts.timeout_sec, $&fv, $&tv, $&ip, $&bp, $&sh, $&ae)
+        if ae.len > 0 {
+            if strings.has_prefix(&ae, "already up to date") {
+                println("{\"already_up_to_date\":true,\"current_version\":" + json.quote(&CLI_VERSION) + ",\"ok\":true,\"relaunch_required\":false}")
+                << EXIT_OK
+            }
+            $ecode := "ERR_UPDATE"
+            if arc == EXIT_CRYPTO { ecode = "ERR_RELEASE_SIGNATURE" }
+            else if arc == EXIT_NETWORK { ecode = "ERR_NETWORK" }
+            else if arc == EXIT_USAGE { ecode = "ERR_USAGE" }
+            << emit_err(opts, ecode, 0, ae, 0, arc)
+        }
+        tgt := upd_target_triple()
+        println("{\"backup_path\":" + json.quote(&bp) + ",\"ed25519_verified\":true,\"from_version\":" + json.quote(&fv) + ",\"install_path\":" + json.quote(&ip) + ",\"ok\":true,\"relaunch_required\":true,\"sha256\":" + json.quote(&sh) + ",\"signature_verified\":true,\"target\":" + json.quote(&tgt) + ",\"to_version\":" + json.quote(&tv) + "}")
         << EXIT_OK
     }
 
@@ -149,9 +201,16 @@ pub fn cmd_update(opts &CliOpts, args []string) int {
             << emit_err(opts, "ERR_RELEASE_KEY_MISMATCH", 0, "static site official_release_key_fp missing or mismatch", 0, EXIT_CRYPTO)
         }
         ver := json_str_or(&doc, doc.get(rt, "latest_cli_version"), CLI_VERSION)
-        println("{\"current_version\":" + json.quote(&CLI_VERSION) + ",\"latest_version\":" + json.quote(&ver) + ",\"ok\":true,\"release_key_fp\":" + json.quote(&OFFICIAL_RELEASE_KEY_FP) + ",\"site\":" + json.quote(&site) + "}")
+        $avail := "false"
+        if upd_compare_semver(&CLI_VERSION, &ver) < 0 { avail = "true" }
+        tgt := upd_target_triple()
+        println("{\"current_version\":" + json.quote(&CLI_VERSION) + ",\"latest_version\":" + json.quote(&ver) + ",\"ok\":true,\"release_key_fp\":" + json.quote(&OFFICIAL_RELEASE_KEY_FP) + ",\"signature_verified\":false,\"site\":" + json.quote(&site) + ",\"target\":" + json.quote(&tgt) + ",\"update_available\":" + avail + "}")
         << EXIT_OK
     }
 
     << EXIT_OK
+}
+
+pub fn cmd_update(opts &CliOpts, args []string) int {
+    << cmd_update_mode(opts, args, false)
 }
