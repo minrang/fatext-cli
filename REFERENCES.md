@@ -2,7 +2,7 @@
 
 > **Maintenance Rule**: This file is audited and updated before every release (and whenever new algorithms, papers, protocols, or technical standards are introduced).
 
-`fatext-cli` implements the **Fatext v4.2** peer, AI Agent node, and federated Homeserver (`src/`), building on the following cryptographic, distributed-systems, and transport standards. For formal security proofs, see [nouoxu/fatext](https://github.com/nouoxu/fatext/blob/main/REFERENCES.md).
+`fatext-cli` implements the **Fatext v4.2** peer, AI Agent node, and federated Homeserver (`src/`), building on the following cryptographic, distributed-systems, and transport standards. For formal security proofs, see [minrang/fatext](https://github.com/minrang/fatext/blob/main/REFERENCES.md).
 
 ## Identity, Signatures & Ring Cryptography
 
