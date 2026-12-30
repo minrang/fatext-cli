@@ -14,7 +14,7 @@
 #strings
 #time
 
-const FATEXT_GITHUB_REPO = "xu-language/fatext-cli"
+const FATEXT_GITHUB_REPO = "nouoxu/fatext-cli"
 const FATEXT_UPD_MAX_BYTES = 134217728
 const FATEXT_UPD_MAX_ENTRIES = 256
 

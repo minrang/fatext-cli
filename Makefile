@@ -1,5 +1,5 @@
 XU ?= xu
-XU_STDLIB_ROOT ?= $(if $(wildcard ../xu/src/runtime/core),../xu/src,$(HOME)/.xu/src)
+XU_STDLIB_ROOT ?= $(if $(wildcard ../xu/src/runtime/core),../xu/src,$(if $(wildcard ../../ripetap/xu/src/runtime/core),../../ripetap/xu/src,$(HOME)/.xu/src))
 OUT ?= build/fatext
 
 .PHONY: build test test-offline cross-check clean

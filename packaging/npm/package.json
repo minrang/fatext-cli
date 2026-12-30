@@ -6,7 +6,7 @@
   "homepage": "https://fatext.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/xu-language/fatext-cli.git"
+    "url": "git+https://github.com/nouoxu/fatext-cli.git"
   },
   "keywords": [
     "fatext",

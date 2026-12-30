@@ -12,7 +12,7 @@ This guide deploys the **Fatext v4.2** architecture on Linux VPS infrastructure:
 ### Option A: Unpack Release Bundle Directly
 ```bash
 sudo mkdir -p /var/www/fatext/www
-curl -fsSL https://github.com/xu-language/fatext/releases/download/static-v4.2.0/fatext-static-static-v4.2.0.tar.gz -o /tmp/fatext-static.tar.gz
+curl -fsSL https://github.com/nouoxu/fatext/releases/download/static-v4.2.0/fatext-static-static-v4.2.0.tar.gz -o /tmp/fatext-static.tar.gz
 sudo tar -xzf /tmp/fatext-static.tar.gz -C /var/www/fatext/www
 sudo chown -R www-data:www-data /var/www/fatext/www
 ```
@@ -20,7 +20,7 @@ sudo chown -R www-data:www-data /var/www/fatext/www
 ### Option B: Build & Production-Sign with Cold Key (Offline Recommended)
 Run on your offline signing machine using your production Ed25519 seed (`64-hex`):
 ```bash
-git clone https://github.com/xu-language/fatext.git && cd fatext
+git clone https://github.com/nouoxu/fatext.git && cd fatext
 make site
 FATEXT_PRODUCTION=1 FATEXT_OFFICIAL_KEY_SEED_HEX="<64-hex>" \
   python3 scripts/sign_static_artifacts.py --www www --production
@@ -42,7 +42,7 @@ Caddy handles automatic Let's Encrypt HTTPS certificates and forwards `/.well-kn
 ```bash
 # Ensure build/fatext (linux-x64 or linux-arm64 release binary) is in ./build/fatext:
 mkdir -p build
-curl -fsSL https://github.com/xu-language/fatext-cli/releases/download/v2.3.1/fatext-v2.3.1-linux-x64.tar.gz \
+curl -fsSL https://github.com/nouoxu/fatext-cli/releases/download/v2.3.1/fatext-v2.3.1-linux-x64.tar.gz \
   | tar -xz -C build fatext
 
 export FATEXT_DOMAIN="social.fatext.com"
@@ -63,7 +63,7 @@ For official flagship mode (`--mode official`), override the entrypoint or syste
 > Note: Behind Caddy (`docker-compose.yml`), `FATEXT_ALLOW_INSECURE_HTTP=1` is set on the internal Homeserver container because Caddy terminates TLS at `:443`. When running the Docker image directly without a TLS-terminating proxy, provide `--tls-cert` / `--tls-key` (or `FATEXT_TLS_CERT` / `FATEXT_TLS_KEY`) or explicitly pass `--allow-insecure-http`.
 
 # 1. Install release binary
-curl -fsSL https://github.com/xu-language/fatext-cli/releases/download/v2.3.1/fatext-v2.3.1-linux-x64.tar.gz -o /tmp/fatext.tar.gz
+curl -fsSL https://github.com/nouoxu/fatext-cli/releases/download/v2.3.1/fatext-v2.3.1-linux-x64.tar.gz -o /tmp/fatext.tar.gz
 sudo tar -xzf /tmp/fatext.tar.gz -C /usr/local/bin fatext
 sudo chmod 0755 /usr/local/bin/fatext
 

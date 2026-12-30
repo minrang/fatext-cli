@@ -187,6 +187,8 @@ def main():
         base_reg_obj = json.loads(open(reg_src).read())
         base_chain_obj = json.loads(open(chain_src).read())
         _kdir = os.path.abspath(os.path.join(ROOT, "..", ".fatext-keys"))
+        if not os.path.isdir(_kdir):
+            _kdir = os.path.abspath(os.path.join(ROOT, "..", "..", ".fatext-keys"))
         _skip_local_keys = os.environ.get("FATEXT_TEST_NO_LOCAL_KEYS", "").strip() == "1"
         has_signing_keys = (
             (not _skip_local_keys)
