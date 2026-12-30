@@ -1,4 +1,4 @@
-# fatext-cli（`fatext` v2.3.1 — Protocol v4.2）
+# fatext-cli（`fatext` v2.4.0 — Protocol v4.2）
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 

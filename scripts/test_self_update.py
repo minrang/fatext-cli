@@ -36,7 +36,7 @@ def main() -> int:
     sums = ("a" * 64) + "  fatext-v9.9.9-macos-arm64.tar.gz\n"
     bad_sig = "AAAA" * 22
     well_known_bad = json.dumps({"latest_cli_version": "9.9.9", "official_release_key_fp": "SHA256:BOGUS"}).encode()
-    well_known_ok = json.dumps({"latest_cli_version": "9.9.9", "official_release_key_fp": "SHA256:s8diHkv3wVKhSxvoB+SNb3IJaZ7BNMVEsxtyt/uFTD0="}).encode()
+    well_known_ok = json.dumps({"latest_cli_version": "9.9.9", "official_release_key_fp": "SHA256:X6y/SvcN6UuuEEOtAAHwTkO63V+5dAsIvbJokjYs6k8="}).encode()
 
     class H(http.server.BaseHTTPRequestHandler):
         def do_GET(self):

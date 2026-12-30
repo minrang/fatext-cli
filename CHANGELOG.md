@@ -2,6 +2,11 @@
 
 All notable changes to `fatext-cli` will be documented in this file.
 
+## [2.4.0] - 2026-12-30
+- **Fail-Closed Self-Update & Signed Binary Install**: Added `fatext update --apply` with mandatory cold Ed25519 `SHA256SUMS.sig` verification, safe archive extraction, binary magic verification, atomic swap, and `.prev` rollback (`src/update.xu`, `src/update_install.xu`).
+- **Official Ed25519 Key Rotation & Epoch 13 Anchor**: Rotated pinned official release signing key to `SHA256:X6y/SvcN6UuuEEOtAAHwTkO63V+5dAsIvbJokjYs6k8=` (`1bBSs9Lun+FP1Dl427VNkjNyo/h9t2MipXuBNutSCpM=`) and advanced the builtin relay transparency registry anchor to epoch `13` (`src/relay_builtin.xu`, `scripts/install.sh`, `packaging/npm/scripts/postinstall.js`, `scripts/gen_homebrew_formula.py`).
+- **Repository Migration & Toolchain Alignment**: Migrated repository links to `minrang/fatext-cli` and aligned CI/release builds with Xu `v0.21.4`.
+
 ## [2.3.1] - 2026-12-12
 - **Replay, Auth, Delegation & WebSocket Hardening**: Added `X-Ring-Slot` skew validation (`ERR_RING_SLOT_SKEW`), HTTP and ring replay protection (`ERR_REPLAY`), topic scope binding (`ERR_INVALID_SCOPE`), rotating-slot room rate-limiting, delegation agent binding & conflict checks (`ERR_DELEGATION_AGENT`), handle hijack and room spoofing/squatting defenses, and authenticated WebSocket relay verification (`src/seed_routes.xu`, `src/seed_ws.xu`, `src/seed_store.xu`, `src/federation.xu`, `src/rooms_dag.xu`, `src/ctl.xu`).
 - **High-Concurrency Homeserver HA & Graceful Shutdown**: Added `/healthz`, `/v4/health`, and `/readyz` probes, serialized peer-merge writes, bounded store/WS slots, and graceful `SIGTERM`/`SIGINT` WAL checkpoint shutdown (`src/daemon_cmd.xu`, `src/seed_node.xu`, `src/seed_store.xu`, `deploy/Caddyfile`, `deploy/fatext-homeserver.service`).
