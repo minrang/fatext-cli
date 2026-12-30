@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 env:
-  XU_VERSION: v0.21.4
+  XU_VERSION: v0.21.7
 
 jobs:
   verify-tag:
